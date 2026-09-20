@@ -1,4 +1,4 @@
-import time
+import os
 
 from . import OnPath
 
@@ -14,7 +14,8 @@ def test_source(tmpdir):
 
         assert not scan_one(mod_a)
 
-        time.sleep(1)  # TODO: Need a non-time-based way of doing this
         p.write_text('x = 2', encoding='utf8')
+        mtime = os.stat(str(p)).st_mtime
+        os.utime(str(p), (mtime + 2, mtime + 2))
 
         assert scan_one(mod_a)

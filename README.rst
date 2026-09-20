@@ -12,9 +12,9 @@ Limeade
 
 
 Live module editing and development enhancement supporting hot reloading for
-Python 3.4+.
+Python 3.11+.
 
-|Travis| |Coverage| |PyPI| |PyPI Downloads|
+|Tests| |PyPI| |PyPI Downloads|
 
 Usage
 -----
@@ -23,6 +23,11 @@ Equip your app with the ability to call ``limeade.refresh()`` on
 command (e.g. via hotkey) and invoke after making edits to your source files!
 
 .. image:: https://github.com/CFSworks/limeade/blob/master/.github/readme/demo.gif?raw=true
+
+Development
+-----------
+
+Run the test suite with ``python -m pytest``.
 
 Features
 --------
@@ -105,10 +110,8 @@ All code licensed under 3-clause BSD.
 
 Logo licensed under CC-BY-SA 4.0 with attribution to Elizabeth Reedy.
 
-.. |Travis| image:: https://img.shields.io/travis/CFSworks/limeade
-   :alt: Travis (.org)
-.. |Coverage| image:: https://img.shields.io/codecov/c/github/CFSworks/limeade
-   :alt: Codecov
+.. |Tests| image:: https://github.com/CFSworks/limeade/actions/workflows/tests.yml/badge.svg
+   :alt: Tests
 .. |PyPI| image:: https://img.shields.io/pypi/v/limeade
    :alt: PyPI
 .. |PyPI Downloads| image:: https://img.shields.io/pypi/dm/limeade

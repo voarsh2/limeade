@@ -1,4 +1,4 @@
-import time
+import os
 
 from . import OnPath
 
@@ -29,8 +29,9 @@ def test_refresh_mutate(tmpdir):
         x = mod_b.X()
         assert x.foo() == 1
 
-        time.sleep(1.0)
         p.write_text(TEST_MODULE.replace('1', '2'), encoding='utf8')
+        mtime = os.stat(str(p)).st_mtime
+        os.utime(str(p), (mtime + 2, mtime + 2))
 
         limeade.refresh([mod_b], mutate=True)
 

@@ -3,6 +3,7 @@ import os
 import sys
 from setuptools import setup, find_packages
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from limeade import __author__, __version__
 
 
@@ -29,10 +30,12 @@ setup(
         'Intended Audience :: Developers',
         'License :: OSI Approved :: BSD License',
         'Programming Language :: Python :: 3',
+        'Programming Language :: Python :: 3.11',
+        'Programming Language :: Python :: 3.12',
+        'Programming Language :: Python :: 3.13',
         'Topic :: Software Development',
     ],
     packages=find_packages('.', exclude=['tests']),
+    python_requires='>=3.11',
     zip_safe=True,
-    setup_requires=['pytest-runner'],
-    tests_require=['pytest-cov', 'pytest'],
 )
