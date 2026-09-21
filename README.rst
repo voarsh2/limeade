@@ -47,38 +47,44 @@ it and find ways in which it breaks!
 The API is not yet stable. I will keep ``limeade.refresh()`` working, but
 that is the extent of the public API for the time being.
 
-Some things which it cannot (even theoretically) handle are:
+Known limitations:
 
-- **Closures**: These aren't defined at module reload time; even so, it's unsafe
-  to mutate code within instantiated closures. Closures will be updated the
-  next time they are instantiated.
-- **Changes in metaclass**: A class can be mutated if its type (metaclass) isn't
-  changing, but Python does not permit changing the type of an existing class.
-- **Threads**: This is not incompatible with threading, but note that threads
-  may observe the program in an inconsistent state if they're running during a
-  refresh operation. Make sure your threads are out of harm's way!
+- **Closures**: Arbitrary closure functions are not mutated in place.
+  Module-level closures are replaced in their module, while existing external
+  references keep the old function. Existing class methods whose only closure
+  cell is ``__class__`` (the usual zero-argument ``super()`` case) can update;
+  newly added closure methods are skipped during in-place mutation; use
+  ``mutate=False`` or restart to install them.
+- **Metaclasses**: Classes using custom metaclasses are recreated instead of
+  mutated in place; existing instances keep the old class.
+- **Threads**: Refresh only from a quiescent point. Other threads may observe
+  inconsistent state while modules and classes are being updated.
 - **Changes to __init__ functions**: While the ``__init__`` change is handled
   normally just like any other function, a common pitfall to watch for is that
   the ``__init__`` function only runs when an instance is first created - as
   so, if any code added in the refresh depends on extra code added to
   ``__init__``, it may fail for classes which are already instantiated. An
   automatic update facility may be added in the future.
+- **Rollback**: Refresh is not transactional. If import or mutation fails,
+  restart the process rather than relying on a partial refresh.
+- **Changes in __slots__**: Classes with slot declarations are recreated;
+  existing instances retain the old layout.
 
 Some things which it may handle in the future:
 
 - **Renaming functions/classes**: Currently, old and new definitions are matched
   via the qualified name. Heuristics can be used to match definitions when they
   are under different names, but this is not yet done.
-- **Changes in __slots__ attribute**: New slot descriptors cannot be created;
-  however, Limeade could invent its own descriptors for new slots and insert
-  those. They wouldn't be as efficient but they would get the job done.
-  Descriptors for deleted slots can be cached in case the slot is brought back
-  in a future mutation.
-- **Changes in base classes**: Initial experiments show that Python is much more
-  picky about this one would expect.
+- **Broader closure migration**: Only the ``__class__`` closure used by the
+  usual zero-argument ``super()`` case is updated in place. Other closure cells
+  need an explicit compatibility check and state-migration policy.
 - **Automatic rollback**: In case of refresh/mutate failure, it would be great
   to rollback everything to the state it was in before, so that the running app
   isn't left in a half-updated state.
+
+For now, treat these as deliberate fail-safe boundaries rather than missing
+guards: refresh at a quiescent point, use ``mutate=False`` or restart for
+structural changes, and do not rely on rollback after a failed refresh.
 
 Comparison
 ----------

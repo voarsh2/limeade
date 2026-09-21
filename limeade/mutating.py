@@ -26,6 +26,19 @@ import types
 __all__ = ['ClassHook', 'mutate_functions', 'mutate_class']
 
 
+def _can_mutate_function(old_func, new_func):
+    """Return whether replacing ``old_func``'s code preserves its closure."""
+    if not old_func.__closure__ and not new_func.__closure__:
+        return True
+
+    return (
+        old_func.__closure__
+        and new_func.__closure__
+        and old_func.__code__.co_freevars == ('__class__',)
+        and new_func.__code__.co_freevars == ('__class__',)
+    )
+
+
 def mutate_functions(old_ns, new_ns):
     """
     Given two namespaces (dicts), look for matching functions and mutate the
@@ -34,7 +47,8 @@ def mutate_functions(old_ns, new_ns):
     The old function object is placed in new_ns, overwriting the new function.
     """
 
-    # TODO: Identify by more than just __qualname__ in case of name change
+    # TODO: Identify by more than just __qualname__ in case of name change.
+    # Limitation: qualified-name matching does not track renames safely.
 
     def func_filter(x):
         return isinstance(x, types.FunctionType)
@@ -43,19 +57,22 @@ def mutate_functions(old_ns, new_ns):
     for f in filter(func_filter, old_ns.values()):
         old_funcs[f.__qualname__] = f
 
-    for f in tuple(filter(func_filter, new_ns.values())):
+    for name, f in tuple((name, value)
+                         for name, value in new_ns.items()
+                         if func_filter(value)):
         old_f = old_funcs.get(f.__qualname__)
 
         if old_f is None:
             # There is no old function; let the new one take precedence
             continue
 
-        if f.__closure__ or old_f.__closure__:
-            # Not safe to do this to closures
+        if not _can_mutate_function(old_f, f):
+            # Arbitrary closure cells cannot be transferred safely.
+            # TODO: Support compatible closure-cell migration beyond __class__.
             continue
 
         old_f.__code__ = f.__code__
-        new_ns[f.__qualname__] = old_f
+        new_ns[name] = old_f
 
 
 def mutate_class(cls, new_ns, new_bases):
@@ -63,12 +80,20 @@ def mutate_class(cls, new_ns, new_bases):
     Mutate a given class (`cls`) with the new namespace and bases.
     """
 
-    # TODO: Bases not handled yet.
+    if cls.__dict__.get('__slots__') != new_ns.get('__slots__'):
+        return False
 
     mutate_functions(cls.__dict__, new_ns)
 
     for k, v in new_ns.items():
+        if (isinstance(v, types.FunctionType) and v.__closure__
+                and v is not cls.__dict__.get(k)):
+            # Class-body closures (notably zero-argument super()) capture the
+            # transient class created while executing the new body.
+            continue
         setattr(cls, k, v)
+
+    return True
 
 
 class ClassHook:
@@ -95,12 +120,13 @@ class ClassHook:
         Returns the original class, or None if nothing suitable was found.
         """
 
-        # TODO: Identify by more than just __qualname__ in case of name change
+        # TODO: Identify by more than just __qualname__ in case of name change.
+        # Limitation: qualified-name matching does not track renames safely.
         for cls in self.old_classes:
-            if cls.__qualname__ == ns.get('__qualname__'):
-                mutate_class(cls, ns, bases)
-
-                return cls
+            if (cls.__qualname__ == ns.get('__qualname__')
+                    and cls.__bases__ == (bases or (object,))):
+                if mutate_class(cls, ns, bases):
+                    return cls
 
     # Context manager stuff
     def __enter__(self):
@@ -121,14 +147,37 @@ class ClassHook:
     def __try_mutate(cls, func, name, bases, kwargs):
         if func.__closure__:
             # Not safe to mutate closure-classes
+            # TODO: Determine whether a closure-class can be staged safely.
             return
 
         metaclass = kwargs.get('metaclass')
-        if metaclass is not None or (bases and type(bases[0]) is not type):
-            # TODO: Support metaclasses
+        if metaclass is not None or any(type(base) is not type for base in bases):
+            # TODO: Support metaclasses without executing their body twice.
+            # Custom metaclasses deliberately fall back to normal creation.
             return
-        else:
-            metaclass = type
+
+        old_classes = [
+            instance.__find_class(func.__qualname__)
+            for instance in cls.__active
+        ]
+        old_classes = [old_class for old_class in old_classes
+                       if old_class is not None]
+        if not old_classes:
+            return
+
+        expected_bases = bases or (object,)
+        if any(old_class.__bases__ != expected_bases
+               for old_class in old_classes):
+            return
+
+        if any(old_class.__dict__.get('__slots__') is not None
+               for old_class in old_classes):
+            return
+
+        if '__slots__' in func.__code__.co_names:
+            return
+
+        metaclass = type
 
         ns = metaclass.__prepare__(name, bases, **kwargs)
 
@@ -138,6 +187,11 @@ class ClassHook:
             obj = instance.__mutate(ns, bases)
             if obj:
                 return obj
+
+    def __find_class(self, qualname):
+        for cls in self.old_classes:
+            if cls.__qualname__ == qualname:
+                return cls
 
     @classmethod
     def __build_class(cls, func, name, *bases, **kwargs):
